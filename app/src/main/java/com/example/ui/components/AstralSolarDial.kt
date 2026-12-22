@@ -1,8 +1,22 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,16 +25,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AstralCalculator
-import com.example.ui.theme.*
-import kotlin.math.*
+import com.example.ui.theme.CelestialCyan
+import com.example.ui.theme.CosmicBorder
+import com.example.ui.theme.CosmicSurfaceVariant
+import com.example.ui.theme.DeepNight
+import com.example.ui.theme.SolarAmber
+import com.example.ui.theme.SolarGold
+import com.example.ui.theme.SolarGoldLight
+import com.example.ui.theme.SolarHorizon
+import com.example.ui.theme.StarlightIndigo
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun AstralSolarDial(
@@ -29,12 +58,12 @@ fun AstralSolarDial(
     milestones: AstralCalculator.SolarMilestones,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "sun_pulse")
+    val infiniteTransition = rememberInfiniteTransition(label = "solar_corona")
     val pulseGlow by infiniteTransition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.15f,
+        initialValue = 0.88f,
+        targetValue = 1.16f,
         animationSpec = infiniteRepeatable(
-            animation = tween(2200, easing = FastOutSlowInEasing),
+            animation = tween(2400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulse"
@@ -43,184 +72,248 @@ fun AstralSolarDial(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .widthIn(max = 360.dp)
             .aspectRatio(1f)
             .testTag("astral_solar_dial"),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp)
+        ) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val radius = (size.minDimension / 2f) - 24.dp.toPx()
-            val strokeWidth = 14.dp.toPx()
+            val trackStroke = 14.dp.toPx()
+            val dayMillis = AstralCalculator.FULL_SOLAR_DAY_MILLIS.toFloat()
 
-            // 1. Draw outer celestial orbit track
+            // Outer celestial reference ring
+            drawCircle(
+                color = CosmicBorder.copy(alpha = 0.25f),
+                radius = radius + 16.dp.toPx(),
+                center = center,
+                style = Stroke(width = 1.dp.toPx())
+            )
+
+            // Base track
             drawCircle(
                 color = CosmicSurfaceVariant,
                 radius = radius,
                 center = center,
-                style = Stroke(width = strokeWidth)
+                style = Stroke(width = trackStroke)
             )
 
-            // 2. Draw Daylight Arc (from 00:00 Sunrise to Sunset)
-            // In Astral Time, 24 hours = 360 degrees.
-            // 00:00 (Sunrise) is at 180 degrees (Left Horizon)
-            // Solar noon is at 270 degrees (Top Zenith)
-            // Sunset is at ~0 degrees (Right Horizon)
-            val dayFraction = ((milestones.sunsetEndMillis - milestones.sunriseStartMillis).toDouble() / (24.0 * 3600000.0)).toFloat().coerceIn(0.2f, 0.8f)
-            val daySweepAngle = dayFraction * 360f
+            // Astronomical night arc (from sunset end through midnight to next sunrise)
+            val dayFraction = ((milestones.sunsetEndMillis - milestones.sunriseStartMillis).toFloat() / dayMillis)
+                .coerceIn(0.15f, 0.85f)
+            val daySweep = dayFraction * 360f
+            val nightStartAngle = 180f + daySweep
+            val nightSweep = 360f - daySweep
 
             drawArc(
                 brush = Brush.sweepGradient(
-                    0.0f to SolarHorizon,
-                    0.25f to SolarGold,
-                    0.5f to SolarAmber,
-                    1.0f to SolarHorizon,
+                    0.0f to CosmicBorder.copy(alpha = 0.55f),
+                    0.5f to StarlightIndigo.copy(alpha = 0.28f),
+                    1.0f to DeepNight,
                     center = center
                 ),
-                startAngle = 180f,
-                sweepAngle = daySweepAngle,
-                useCenter = false,
-                topLeft = Offset(center.x - radius, center.y - radius),
-                size = Size(radius * 2, radius * 2),
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-            )
-
-            // 3. Draw Night Arc (from Sunset to next Sunrise)
-            val nightSweep = 360f - daySweepAngle
-            drawArc(
-                brush = Brush.sweepGradient(
-                    0.0f to CosmicBorder,
-                    0.5f to DeepNight,
-                    1.0f to CosmicBorder,
-                    center = center
-                ),
-                startAngle = (180f + daySweepAngle) % 360f,
+                startAngle = nightStartAngle,
                 sweepAngle = nightSweep,
                 useCenter = false,
                 topLeft = Offset(center.x - radius, center.y - radius),
-                size = Size(radius * 2, radius * 2),
-                style = Stroke(width = strokeWidth - 4.dp.toPx())
+                size = Size(radius * 2f, radius * 2f),
+                style = Stroke(width = trackStroke - 4.dp.toPx(), cap = StrokeCap.Butt)
             )
 
-            // 4. Draw Horizon Line (East-West sunrise/sunset line)
-            val horizonLeft = Offset(center.x - radius - 16.dp.toPx(), center.y)
-            val horizonRight = Offset(center.x + radius + 16.dp.toPx(), center.y)
+            // Main daylight arc starting at 180° (Left Horizon = 00:00:00 Sunrise)
+            drawArc(
+                brush = Brush.linearGradient(
+                    colors = listOf(SolarHorizon, SolarGold, SolarGoldLight, SolarGold, SolarHorizon),
+                    start = Offset(center.x - radius, center.y),
+                    end = Offset(center.x + radius, center.y)
+                ),
+                startAngle = 180f,
+                sweepAngle = daySweep,
+                useCenter = false,
+                topLeft = Offset(center.x - radius, center.y - radius),
+                size = Size(radius * 2f, radius * 2f),
+                style = Stroke(width = trackStroke, cap = StrokeCap.Round)
+            )
+
+            // Morning Golden Hour accent band
+            val morningGoldenSweep = ((milestones.morningGoldenHourEnd - milestones.sunriseStartMillis).toFloat() / dayMillis)
+                .coerceIn(0.01f, 0.2f) * 360f
+            drawArc(
+                color = SolarAmber,
+                startAngle = 180f,
+                sweepAngle = morningGoldenSweep,
+                useCenter = false,
+                topLeft = Offset(center.x - radius, center.y - radius),
+                size = Size(radius * 2f, radius * 2f),
+                style = Stroke(width = trackStroke + 3.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            // Evening Golden Hour accent band
+            val eveningGoldenOffset = ((milestones.eveningGoldenHourStart - milestones.sunriseStartMillis).toFloat() / dayMillis)
+                .coerceIn(0.1f, 0.85f) * 360f
+            val eveningGoldenSweep = ((milestones.sunsetEndMillis - milestones.eveningGoldenHourStart).toFloat() / dayMillis)
+                .coerceIn(0.01f, 0.2f) * 360f
+            drawArc(
+                color = SolarAmber,
+                startAngle = 180f + eveningGoldenOffset,
+                sweepAngle = eveningGoldenSweep,
+                useCenter = false,
+                topLeft = Offset(center.x - radius, center.y - radius),
+                size = Size(radius * 2f, radius * 2f),
+                style = Stroke(width = trackStroke + 3.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            // Horizon axis line (00:00 Sunrise <-> Sunset)
             drawLine(
-                color = SolarHorizon.copy(alpha = 0.5f),
-                start = horizonLeft,
-                end = horizonRight,
-                strokeWidth = 2.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))
+                color = SolarHorizon.copy(alpha = 0.45f),
+                start = Offset(center.x - radius - 16.dp.toPx(), center.y),
+                end = Offset(center.x + radius + 16.dp.toPx(), center.y),
+                strokeWidth = 1.5.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
             )
 
-            // 5. Hour tick marks (0h, 3h, 6h, 9h, 12h, 15h, 18h, 21h in Astral Time)
+            // 24-hour Astral graduation ticks
             for (h in 0 until 24) {
-                val angleDeg = 180f + (h / 24f) * 360f
-                val angleRad = Math.toRadians(angleDeg.toDouble())
-                val isMajor = h % 3 == 0
-                val tickLength = if (isMajor) 14.dp.toPx() else 7.dp.toPx()
-                val innerR = radius - strokeWidth / 2f - tickLength
-                val outerR = radius - strokeWidth / 2f
-
-                val start = Offset(
-                    (center.x + innerR * cos(angleRad)).toFloat(),
-                    (center.y + innerR * sin(angleRad)).toFloat()
-                )
-                val end = Offset(
-                    (center.x + outerR * cos(angleRad)).toFloat(),
-                    (center.y + outerR * sin(angleRad)).toFloat()
-                )
-
-                val tickColor = if (isMajor) SolarGoldLight else TextMuted.copy(alpha = 0.4f)
+                val angleRad = Math.toRadians((180f + (h / 24f) * 360f).toDouble())
+                val isMajor = h % 6 == 0
+                val isMid = h % 3 == 0
+                val tickLength = when {
+                    isMajor -> 14.dp.toPx()
+                    isMid -> 9.dp.toPx()
+                    else -> 5.dp.toPx()
+                }
+                val outerR = radius - trackStroke / 2f - 4.dp.toPx()
+                val innerR = outerR - tickLength
                 drawLine(
-                    color = tickColor,
-                    start = start,
-                    end = end,
-                    strokeWidth = if (isMajor) 2.5.dp.toPx() else 1.dp.toPx()
+                    color = when {
+                        isMajor -> SolarGoldLight
+                        isMid -> TextSecondary.copy(alpha = 0.6f)
+                        else -> TextMuted.copy(alpha = 0.35f)
+                    },
+                    start = Offset(
+                        (center.x + innerR * cos(angleRad)).toFloat(),
+                        (center.y + innerR * sin(angleRad)).toFloat()
+                    ),
+                    end = Offset(
+                        (center.x + outerR * cos(angleRad)).toFloat(),
+                        (center.y + outerR * sin(angleRad)).toFloat()
+                    ),
+                    strokeWidth = if (isMajor) 2.5.dp.toPx() else 1.dp.toPx(),
+                    cap = StrokeCap.Round
                 )
             }
 
-            // 6. Draw Current Astral Sun Position Indicator
-            // Current progress: 00:00 -> 180 deg (Left Horizon), moving clockwise over top zenith
-            val currentAngleDeg = 180f + astralTime.progressPercentOfDay * 360f
-            val sunRad = Math.toRadians(currentAngleDeg.toDouble())
+            // Solar Noon zenith marker
+            val noonFraction = ((milestones.solarNoonMillis - milestones.sunriseStartMillis).toFloat() / dayMillis)
+                .coerceIn(0.05f, 0.95f)
+            val noonRad = Math.toRadians((180f + noonFraction * 360f).toDouble())
+            val noonMarker = Offset(
+                (center.x + (radius + 16.dp.toPx()) * cos(noonRad)).toFloat(),
+                (center.y + (radius + 16.dp.toPx()) * sin(noonRad)).toFloat()
+            )
+            drawCircle(color = SolarGoldLight, radius = 3.5.dp.toPx(), center = noonMarker)
+
+            // Astronomical Night start marker
+            val nightFraction = ((milestones.nightStartMillis - milestones.sunriseStartMillis).toFloat() / dayMillis)
+                .coerceIn(0.15f, 0.98f)
+            val nightRad = Math.toRadians((180f + nightFraction * 360f).toDouble())
+            val nightMarker = Offset(
+                (center.x + (radius + 16.dp.toPx()) * cos(nightRad)).toFloat(),
+                (center.y + (radius + 16.dp.toPx()) * sin(nightRad)).toFloat()
+            )
+            drawCircle(color = CelestialCyan, radius = 3.dp.toPx(), center = nightMarker)
+
+            // Live solar orb moving clockwise from 00:00 Sunrise
+            val sunRad = Math.toRadians((180f + astralTime.progressPercentOfDay * 360f).toDouble())
             val sunPos = Offset(
                 (center.x + radius * cos(sunRad)).toFloat(),
                 (center.y + radius * sin(sunRad)).toFloat()
             )
 
-            // Outer sun corona glow
+            val orbColor = if (solarPosition.isDaytime) SolarGold else CelestialCyan
+            val orbCore = if (solarPosition.isDaytime) SolarAmber else StarlightIndigo
+
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        SolarGold.copy(alpha = 0.6f * pulseGlow),
-                        SolarAmber.copy(alpha = 0.2f),
+                        orbColor.copy(alpha = 0.55f * pulseGlow),
+                        orbCore.copy(alpha = 0.16f),
                         Color.Transparent
                     ),
                     center = sunPos,
-                    radius = 32.dp.toPx() * pulseGlow
+                    radius = 30.dp.toPx() * pulseGlow
                 ),
-                radius = 32.dp.toPx() * pulseGlow,
+                radius = 30.dp.toPx() * pulseGlow,
                 center = sunPos
             )
-
-            // Inner glowing sun orb
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color.White, SolarGold, SolarAmber),
+                    colors = listOf(Color.White, orbColor, orbCore),
                     center = sunPos,
-                    radius = 12.dp.toPx()
+                    radius = 11.dp.toPx()
                 ),
-                radius = 12.dp.toPx(),
+                radius = 11.dp.toPx(),
                 center = sunPos
             )
-            drawCircle(
-                color = Color.White,
-                radius = 5.dp.toPx(),
-                center = sunPos
-            )
-
-            // Zenith (Solar Noon) crown marker at Top
-            val zenithPos = Offset(center.x, center.y - radius - 10.dp.toPx())
-            drawCircle(color = SolarGold, radius = 3.dp.toPx(), center = zenithPos)
+            drawCircle(color = Color.White, radius = 4.dp.toPx(), center = sunPos)
         }
 
-        // Center Dial Information Overlay
+        // Center Observatory Readout
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 36.dp)
         ) {
             Text(
-                text = String.format("%02d:%02d:%02d", astralTime.hours, astralTime.minutes, astralTime.seconds),
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 2.sp
-                ),
-                color = SolarGoldLight
-            )
-            Text(
-                text = "ASTRAL TIME (00:00 = SUNRISE)",
+                text = astralTime.currentPhaseName.uppercase(Locale.US),
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.4.sp
                 ),
-                color = TextSecondary
+                color = if (solarPosition.isDaytime) SolarGoldLight else CelestialCyan
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Sun Alt: ${String.format("%.1f°", solarPosition.elevationDeg)} • Az: ${String.format("%.1f°", solarPosition.azimuthDeg)}",
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                text = String.format(
+                    Locale.US,
+                    "%02d:%02d:%02d",
+                    astralTime.hours,
+                    astralTime.minutes,
+                    astralTime.seconds
+                ),
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 40.sp,
+                    lineHeight = 44.sp
+                ),
+                color = TextPrimary,
+                maxLines = 1
+            )
+            Text(
+                text = String.format(
+                    Locale.US,
+                    ".%03d ms  ·  %03d µs",
+                    astralTime.milliseconds,
+                    astralTime.microseconds
+                ),
+                style = MaterialTheme.typography.labelMedium,
                 color = CelestialCyan
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "ALT ${String.format(Locale.US, "%.1f°", solarPosition.elevationDeg)}  ·  AZ ${String.format(Locale.US, "%.0f°", solarPosition.azimuthDeg)} ${solarPosition.compassCardinal}",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = astralTime.currentMilestone,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = SolarAmber
+                text = "00:00:00 = SUNRISE",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 1.sp),
+                color = TextMuted
             )
         }
     }

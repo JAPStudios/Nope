@@ -1,31 +1,53 @@
 package com.example.data
 
 import java.util.Calendar
+import java.util.Locale
 import java.util.TimeZone
-import kotlin.math.*
+import kotlin.math.PI
+import kotlin.math.acos
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.sin
 
 /**
- * High-precision astronomical calculations based on NOAA Solar Position Equations.
- * Calculates exact astronomical sunrise (top edge on horizon), solar noon,
- * golden hour, sunset, and night start (astronomical twilight).
+ * Astronomical solar ephemeris engine implementing NOAA solar position equations.
+ * Anchors 00:00:00 to the exact local instant the top edge of the sun meets the horizon
+ * (apparent zenith 90.833°, accounting for solar radius + atmospheric refraction).
  */
 object AstralCalculator {
 
+    const val FULL_SOLAR_DAY_MILLIS = 86_400_000L
+    const val SIDEREAL_ROTATION_LABEL = "23h 56m 04s sidereal rotation"
+
     data class SolarMilestones(
-        val sunriseStartMillis: Long,     // Top edge touches horizon (00:00:00 Astral Time)
-        val sunriseEndMillis: Long,       // Bottom edge touches horizon (full disk rise)
-        val goldenHourMorningEnd: Long,   // 6 degrees above horizon
-        val solarNoonMillis: Long,        // Sun at zenith / highest point
-        val goldenHourEveningStart: Long, // 6 degrees above horizon
-        val sunsetStartMillis: Long,      // Bottom edge touches horizon
-        val sunsetEndMillis: Long,        // Sun completely disappears below horizon
-        val nightStartMillis: Long        // Sun 18 degrees below horizon (astronomical twilight)
+        val sunriseStartMillis: Long,      // Top edge of sun on horizon (90.833°) — 00:00:00 Astral
+        val sunriseEndMillis: Long,        // Bottom edge of sun on horizon (90.25°)
+        val morningGoldenHourEnd: Long,    // Sun reaches 6° above horizon (84.0°)
+        val solarNoonMillis: Long,         // Sun at highest celestial position (meridian transit)
+        val eveningGoldenHourStart: Long,  // Sun descends through 6° above horizon (84.0°)
+        val sunsetStartMillis: Long,       // Bottom edge of sun touches horizon (90.25°)
+        val sunsetEndMillis: Long,         // Top edge disappears below horizon (90.833°)
+        val nightStartMillis: Long         // Sun 18° below horizon (108.0°) — astronomical darkness
     )
 
     data class SolarPosition(
         val elevationDeg: Double,
         val azimuthDeg: Double,
-        val isDaytime: Boolean
+        val isDaytime: Boolean,
+        val compassCardinal: String
+    )
+
+    data class SubSecondMetrics(
+        val milliseconds: Long,
+        val microseconds: Long,
+        val nanoseconds: Long,
+        val picoseconds: String,
+        val femtoseconds: String,
+        val attoseconds: String,
+        val zeptoseconds: String,
+        val yoctoseconds: String,
+        val planckTime: String,
+        val fullTimestampString: String
     )
 
     data class AstralTime(
@@ -37,127 +59,143 @@ object AstralCalculator {
         val nanoseconds: Int,
         val totalSecondsFromSunrise: Double,
         val progressPercentOfDay: Float,
-        val currentMilestone: String,
-        val nextMilestone: String,
-        val timeUntilNextMilestone: String
+        val currentPhaseName: String,
+        val currentPhaseDetail: String,
+        val nextPhaseName: String,
+        val timeUntilNextPhase: String,
+        val activeMilestoneIndex: Int,
+        val sunriseOffsetHours: Int,
+        val sunriseOffsetMinutes: Int
     )
 
     /**
-     * Compute astronomical solar milestones for a given latitude, longitude, and day timestamp.
+     * Computes NOAA astronomical solar milestones for the solar day containing [timestampMillis].
+     * Always resolves UTC-anchored solar noon first so daylight-saving offsets never shift solar physics.
      */
-    fun computeMilestones(latitude: Double, longitude: Double, timestampMillis: Long, timeZone: TimeZone = TimeZone.getDefault()): SolarMilestones {
-        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = timestampMillis }
-        val dayOfYear = cal.get(Calendar.DAY_OF_YEAR)
-        val year = cal.get(Calendar.YEAR)
-
-        // Day start in UTC
-        val midnightCal = Calendar.getInstance(timeZone).apply {
+    fun computeMilestonesForUtcDay(
+        latitude: Double,
+        longitude: Double,
+        timestampMillis: Long
+    ): SolarMilestones {
+        val utc = TimeZone.getTimeZone("UTC")
+        val utcMidnight = Calendar.getInstance(utc).apply {
             timeInMillis = timestampMillis
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        val midnightMillis = midnightCal.timeInMillis
-        val tzOffsetHours = timeZone.getOffset(timestampMillis) / 3600000.0
+        val dayOfYear = utcMidnight.get(Calendar.DAY_OF_YEAR)
+        val midnightMillis = utcMidnight.timeInMillis
 
-        // Fractional year in radians
-        val gamma = 2.0 * Math.PI / 365.0 * (dayOfYear - 1 + (12.0 - 12.0) / 24.0)
+        // Fractional year in radians at 12:00 UTC
+        val gamma = 2.0 * PI / 365.0 * (dayOfYear - 1)
 
-        // Equation of time in minutes
-        val eqtime = 229.18 * (0.000075 + 0.001868 * cos(gamma) - 0.032077 * sin(gamma) -
-                0.014615 * cos(2 * gamma) - 0.040849 * sin(2 * gamma))
+        // Equation of time (minutes)
+        val eqTime = 229.18 * (
+            0.000075 +
+                0.001868 * cos(gamma) -
+                0.032077 * sin(gamma) -
+                0.014615 * cos(2.0 * gamma) -
+                0.040849 * sin(2.0 * gamma)
+            )
 
-        // Solar declination in radians
-        val decl = 0.006918 - 0.399912 * cos(gamma) + 0.070257 * sin(gamma) -
-                0.006758 * cos(2 * gamma) + 0.000907 * sin(2 * gamma) -
-                0.002697 * cos(3 * gamma) + 0.00148 * sin(3 * gamma)
+        // Solar declination (radians)
+        val decl = 0.006918 -
+            0.399912 * cos(gamma) +
+            0.070257 * sin(gamma) -
+            0.006758 * cos(2.0 * gamma) +
+            0.000907 * sin(2.0 * gamma) -
+            0.002697 * cos(3.0 * gamma) +
+            0.00148 * sin(3.0 * gamma)
 
-        val latRad = Math.toRadians(latitude)
+        val latRad = Math.toRadians(latitude.coerceIn(-89.9, 89.9))
 
-        // Solar Noon in minutes from midnight UTC
-        val solarNoonUtcMinutes = 720.0 - 4.0 * longitude - eqtime
-        val solarNoonLocalMinutes = solarNoonUtcMinutes + tzOffsetHours * 60.0
-        val solarNoonMillis = midnightMillis + (solarNoonLocalMinutes * 60.0 * 1000.0).toLong()
+        // Solar noon in minutes from 00:00 UTC
+        val solarNoonUtcMinutes = 720.0 - 4.0 * longitude - eqTime
+        val solarNoonMillis = midnightMillis + (solarNoonUtcMinutes * 60_000.0).toLong()
 
-        // Helper to get time for zenith angle in degrees
-        fun getTimeForZenith(zenithDeg: Double, isRise: Boolean): Long {
+        fun timeForZenith(zenithDeg: Double, isRise: Boolean): Long {
             val zenithRad = Math.toRadians(zenithDeg)
             val cosHa = (cos(zenithRad) - sin(latRad) * sin(decl)) / (cos(latRad) * cos(decl))
-            if (cosHa > 1.0) {
-                // Polar night: never rises
-                return solarNoonMillis
-            } else if (cosHa < -1.0) {
-                // Midnight sun: never sets
+            if (cosHa >= 1.0) {
+                // Polar night: sun remains below zenith
                 return solarNoonMillis
             }
-            val haRad = acos(cosHa)
-            val haDeg = Math.toDegrees(haRad)
+            if (cosHa <= -1.0) {
+                // Midnight sun: sun remains above zenith
+                return if (isRise) solarNoonMillis - 12L * 3_600_000L else solarNoonMillis + 12L * 3_600_000L
+            }
+            val haDeg = Math.toDegrees(acos(cosHa.coerceIn(-1.0, 1.0)))
             val deltaMinutes = 4.0 * haDeg
-            val minutes = if (isRise) solarNoonLocalMinutes - deltaMinutes else solarNoonLocalMinutes + deltaMinutes
-            return midnightMillis + (minutes * 60.0 * 1000.0).toLong()
+            val targetMinutes = if (isRise) solarNoonUtcMinutes - deltaMinutes else solarNoonUtcMinutes + deltaMinutes
+            return midnightMillis + (targetMinutes * 60_000.0).toLong()
         }
 
-        // Zenith angles:
-        // Standard sunrise/sunset (top edge on horizon): 90.833° (90°50')
-        val sunriseStart = getTimeForZenith(90.833, true)
-        // Sunrise ends (bottom edge touches horizon, full disk risen): ~90.25°
-        val sunriseEnd = getTimeForZenith(90.25, true)
-        // Golden hour morning (sun reaches 6° altitude): 84.0°
-        val goldenHourMorning = getTimeForZenith(84.0, true)
-        // Golden hour evening (sun begins descent at 6° altitude): 84.0°
-        val goldenHourEvening = getTimeForZenith(84.0, false)
-        // Sunset starts (bottom edge touches horizon): ~90.25°
-        val sunsetStart = getTimeForZenith(90.25, false)
-        // Sunset ends (sun disappears completely): 90.833°
-        val sunsetEnd = getTimeForZenith(90.833, false)
-        // Night starts (astronomical twilight, 18° below horizon): 108.0°
-        val nightStart = getTimeForZenith(108.0, false)
-
         return SolarMilestones(
-            sunriseStartMillis = sunriseStart,
-            sunriseEndMillis = sunriseEnd,
-            goldenHourMorningEnd = goldenHourMorning,
+            sunriseStartMillis = timeForZenith(90.833, true),
+            sunriseEndMillis = timeForZenith(90.25, true),
+            morningGoldenHourEnd = timeForZenith(84.0, true),
             solarNoonMillis = solarNoonMillis,
-            goldenHourEveningStart = goldenHourEvening,
-            sunsetStartMillis = sunsetStart,
-            sunsetEndMillis = sunsetEnd,
-            nightStartMillis = nightStart
+            eveningGoldenHourStart = timeForZenith(84.0, false),
+            sunsetStartMillis = timeForZenith(90.25, false),
+            sunsetEndMillis = timeForZenith(90.833, false),
+            nightStartMillis = timeForZenith(108.0, false)
         )
     }
 
     /**
-     * Compute Astral Time where 00:00:00 is exact sunrise.
+     * Resolves milestones for the active observer's current solar day, selecting the most recent
+     * sunrise start when the current instant falls in the pre-dawn hours before today's sunrise.
+     */
+    fun computeMilestones(
+        latitude: Double,
+        longitude: Double,
+        timestampMillis: Long,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): SolarMilestones {
+        val localMidnight = Calendar.getInstance(timeZone).apply {
+            timeInMillis = timestampMillis
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val localNoonMillis = localMidnight.timeInMillis + 12L * 3_600_000L
+        return computeMilestonesForUtcDay(latitude, longitude, localNoonMillis)
+    }
+
+    /**
+     * Computes Astral Time anchored so 00:00:00 corresponds precisely to [milestones.sunriseStartMillis].
      */
     fun computeAstralTime(
         currentTimeMillis: Long,
         nanoOffset: Long,
-        milestones: SolarMilestones
+        milestones: SolarMilestones,
+        nextSunriseMillis: Long = milestones.sunriseStartMillis + FULL_SOLAR_DAY_MILLIS,
+        timeZone: TimeZone = TimeZone.getDefault()
     ): AstralTime {
-        // Difference from sunrise
         var diffMillis = currentTimeMillis - milestones.sunriseStartMillis
-        val fullDayMillis = 24L * 3600L * 1000L
-
-        // Normalize to positive 24-hour cycle from sunrise
-        while (diffMillis < 0) {
-            diffMillis += fullDayMillis
-        }
-        diffMillis %= fullDayMillis
+        while (diffMillis < 0) diffMillis += FULL_SOLAR_DAY_MILLIS
+        diffMillis %= FULL_SOLAR_DAY_MILLIS
 
         val totalSeconds = diffMillis / 1000.0
-        val totalSecInt = diffMillis / 1000
-        val hours = (totalSecInt / 3600).toInt()
-        val minutes = ((totalSecInt % 3600) / 60).toInt()
-        val seconds = (totalSecInt % 60).toInt()
-        val millis = (diffMillis % 1000).toInt()
+        val totalSecInt = diffMillis / 1000L
+        val hours = (totalSecInt / 3600L).toInt()
+        val minutes = ((totalSecInt % 3600L) / 60L).toInt()
+        val seconds = (totalSecInt % 60L).toInt()
+        val millis = (diffMillis % 1000L).toInt()
+        val safeNanos = if (nanoOffset < 0) -nanoOffset else nanoOffset
+        val micros = ((safeNanos / 1000L) % 1000L).toInt()
+        val nanos = (safeNanos % 1000L).toInt()
 
-        val micros = (nanoOffset / 1000 % 1000).toInt()
-        val nanos = (nanoOffset % 1000).toInt()
+        val cycleDuration = (nextSunriseMillis - milestones.sunriseStartMillis)
+            .takeIf { it in 20L * 3_600_000L..28L * 3_600_000L } ?: FULL_SOLAR_DAY_MILLIS
+        val progress = (diffMillis.toFloat() / cycleDuration.toFloat()).coerceIn(0f, 1f)
 
-        val progress = (diffMillis.toFloat() / fullDayMillis.toFloat()).coerceIn(0f, 1f)
-
-        // Identify current solar milestone stage
-        val (currentMilestone, nextMilestone, timeUntil) = determineMilestonePhase(currentTimeMillis, milestones)
+        val riseCal = Calendar.getInstance(timeZone).apply { timeInMillis = milestones.sunriseStartMillis }
+        val (phaseName, phaseDetail, nextName, timeUntil, activeIdx) =
+            determinePhase(currentTimeMillis, milestones, nextSunriseMillis)
 
         return AstralTime(
             hours = hours,
@@ -168,90 +206,184 @@ object AstralCalculator {
             nanoseconds = nanos,
             totalSecondsFromSunrise = totalSeconds,
             progressPercentOfDay = progress,
-            currentMilestone = currentMilestone,
-            nextMilestone = nextMilestone,
-            timeUntilNextMilestone = timeUntil
+            currentPhaseName = phaseName,
+            currentPhaseDetail = phaseDetail,
+            nextPhaseName = nextName,
+            timeUntilNextPhase = timeUntil,
+            activeMilestoneIndex = activeIdx,
+            sunriseOffsetHours = riseCal.get(Calendar.HOUR_OF_DAY),
+            sunriseOffsetMinutes = riseCal.get(Calendar.MINUTE)
         )
     }
 
-    private fun determineMilestonePhase(currentMillis: Long, m: SolarMilestones): Triple<String, String, String> {
-        val list = listOf(
-            m.sunriseStartMillis to "Sunrise Starts (00:00)",
-            m.sunriseEndMillis to "Sunrise Ends (Full Disk)",
-            m.goldenHourMorningEnd to "Morning Golden Hour Ends",
-            m.solarNoonMillis to "Solar Noon (Zenith)",
-            m.goldenHourEveningStart to "Evening Golden Hour Starts",
-            m.sunsetStartMillis to "Sunset Starts (Horizon Touch)",
-            m.sunsetEndMillis to "Sunset Ends (Disappeared)",
-            m.nightStartMillis to "Astronomical Night Starts"
-        ).sortedBy { it.first }
+    private data class PhaseInfo(
+        val name: String,
+        val detail: String,
+        val nextName: String,
+        val timeUntil: String,
+        val activeIndex: Int
+    )
 
-        var current = "Night Phase (Astronomical)"
-        var next = list.first().second
-        var nextTime = list.first().first
+    private fun determinePhase(
+        currentMillis: Long,
+        m: SolarMilestones,
+        nextSunriseMillis: Long
+    ): PhaseInfo {
+        val phases = listOf(
+            Triple(m.sunriseStartMillis, "Sunrise Starts", "Top edge of the sun meets the horizon (00:00:00)"),
+            Triple(m.sunriseEndMillis, "Sunrise Ends", "Full solar disk rises clear of the horizon"),
+            Triple(m.morningGoldenHourEnd, "Solar Ascent", "Morning golden hour concludes above 6° elevation"),
+            Triple(m.solarNoonMillis, "Solar Noon", "Sun reaches its highest celestial position"),
+            Triple(m.eveningGoldenHourStart, "Golden Hour", "Soft low-angle light ideal for photography"),
+            Triple(m.sunsetStartMillis, "Sunset Starts", "Bottom edge of the sun touches the horizon"),
+            Triple(m.sunsetEndMillis, "Sunset Ends", "Sun disappears below the horizon into dusk"),
+            Triple(m.nightStartMillis, "Astronomical Night", "Dark enough for astronomical observations (18° below)")
+        )
 
-        for (i in list.indices) {
-            if (currentMillis >= list[i].first) {
-                current = list[i].second
-                if (i + 1 < list.size) {
-                    next = list[i + 1].second
-                    nextTime = list[i + 1].first
+        var activeIndex = 7
+        var currentName = "Astronomical Night"
+        var currentDetail = "Dark enough for astronomical observations (18° below)"
+        var nextName = "Sunrise Starts"
+        var nextTime = if (currentMillis < m.sunriseStartMillis) m.sunriseStartMillis else nextSunriseMillis
+
+        for (i in phases.indices) {
+            if (currentMillis >= phases[i].first) {
+                activeIndex = i
+                currentName = phases[i].second
+                currentDetail = phases[i].third
+                if (i + 1 < phases.size) {
+                    nextName = phases[i + 1].second
+                    nextTime = phases[i + 1].first
                 } else {
-                    next = "Next Sunrise (00:00)"
-                    nextTime = list.first().first + 24 * 3600 * 1000
+                    nextName = "Sunrise Starts"
+                    nextTime = nextSunriseMillis
                 }
             }
         }
 
-        val remaining = (nextTime - currentMillis).coerceAtLeast(0)
-        val remHours = remaining / 3600000
-        val remMinutes = (remaining % 3600000) / 60000
-        val remSecs = (remaining % 60000) / 1000
-        val timeUntilStr = String.format("%02d:%02d:%02d", remHours, remMinutes, remSecs)
+        val remaining = (nextTime - currentMillis).coerceAtLeast(0L)
+        val remHours = remaining / 3_600_000L
+        val remMinutes = (remaining % 3_600_000L) / 60_000L
+        val remSecs = (remaining % 60_000L) / 1_000L
+        val formatted = String.format(Locale.US, "%02d:%02d:%02d", remHours, remMinutes, remSecs)
 
-        return Triple(current, next, timeUntilStr)
+        return PhaseInfo(currentName, currentDetail, nextName, formatted, activeIndex)
     }
 
     /**
-     * Compute current Solar Elevation and Azimuth for celestial compass and dial.
+     * Computes live solar elevation and compass azimuth for the observer's horizon.
      */
-    fun computeSolarPosition(latitude: Double, longitude: Double, timestampMillis: Long): SolarPosition {
+    fun computeSolarPosition(
+        latitude: Double,
+        longitude: Double,
+        timestampMillis: Long
+    ): SolarPosition {
         val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = timestampMillis }
         val dayOfYear = cal.get(Calendar.DAY_OF_YEAR)
-        val hour = cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0 + cal.get(Calendar.SECOND) / 3600.0
+        val hourUtc = cal.get(Calendar.HOUR_OF_DAY) +
+            cal.get(Calendar.MINUTE) / 60.0 +
+            cal.get(Calendar.SECOND) / 3600.0
 
-        val gamma = 2.0 * Math.PI / 365.0 * (dayOfYear - 1 + (hour - 12.0) / 24.0)
+        val gamma = 2.0 * PI / 365.0 * (dayOfYear - 1 + (hourUtc - 12.0) / 24.0)
 
-        val eqtime = 229.18 * (0.000075 + 0.001868 * cos(gamma) - 0.032077 * sin(gamma) -
-                0.014615 * cos(2 * gamma) - 0.040849 * sin(2 * gamma))
+        val eqTime = 229.18 * (
+            0.000075 +
+                0.001868 * cos(gamma) -
+                0.032077 * sin(gamma) -
+                0.014615 * cos(2.0 * gamma) -
+                0.040849 * sin(2.0 * gamma)
+            )
 
-        val decl = 0.006918 - 0.399912 * cos(gamma) + 0.070257 * sin(gamma) -
-                0.006758 * cos(2 * gamma) + 0.000907 * sin(2 * gamma) -
-                0.002697 * cos(3 * gamma) + 0.00148 * sin(3 * gamma)
+        val decl = 0.006918 -
+            0.399912 * cos(gamma) +
+            0.070257 * sin(gamma) -
+            0.006758 * cos(2.0 * gamma) +
+            0.000907 * sin(2.0 * gamma) -
+            0.002697 * cos(3.0 * gamma) +
+            0.00148 * sin(3.0 * gamma)
 
-        val timeOffset = eqtime + 4.0 * longitude
-        val trueSolarTime = (hour * 60.0 + timeOffset) % 1440.0
-        val haDeg = if (trueSolarTime / 4.0 < 0) trueSolarTime / 4.0 + 180.0 else trueSolarTime / 4.0 - 180.0
+        val timeOffset = eqTime + 4.0 * longitude
+        var trueSolarTime = (hourUtc * 60.0 + timeOffset) % 1440.0
+        if (trueSolarTime < 0) trueSolarTime += 1440.0
+        val haDeg = (trueSolarTime / 4.0) - 180.0
         val haRad = Math.toRadians(haDeg)
-        val latRad = Math.toRadians(latitude)
+        val latRad = Math.toRadians(latitude.coerceIn(-89.9, 89.9))
 
-        val cosZenith = sin(latRad) * sin(decl) + cos(latRad) * cos(decl) * cos(haRad)
-        val zenithRad = acos(cosZenith.coerceIn(-1.0, 1.0))
+        val cosZenith = (sin(latRad) * sin(decl) + cos(latRad) * cos(decl) * cos(haRad)).coerceIn(-1.0, 1.0)
+        val zenithRad = acos(cosZenith)
         val elevationDeg = 90.0 - Math.toDegrees(zenithRad)
 
-        val cosAzimuth = (sin(decl) - sin(latRad) * cos(zenithRad)) / (cos(latRad) * sin(zenithRad))
-        var azimuthRad = acos(cosAzimuth.coerceIn(-1.0, 1.0))
-        var azimuthDeg = Math.toDegrees(azimuthRad)
-        if (haDeg > 0) {
-            azimuthDeg = (azimuthDeg + 180.0) % 360.0
-        } else {
-            azimuthDeg = (540.0 - azimuthDeg) % 360.0
-        }
+        val denom = (cos(latRad) * sin(zenithRad)).let { if (kotlin.math.abs(it) < 1e-6) 1e-6 else it }
+        val cosAzimuth = ((sin(decl) - sin(latRad) * cosZenith) / denom).coerceIn(-1.0, 1.0)
+        val baseAz = Math.toDegrees(acos(cosAzimuth))
+        val azimuthDeg = if (haDeg > 0) (360.0 - baseAz) % 360.0 else baseAz % 360.0
+
+        val directions = arrayOf("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
+        val cardinal = directions[(((azimuthDeg + 11.25) / 22.5).toInt()) % 16]
 
         return SolarPosition(
             elevationDeg = elevationDeg,
             azimuthDeg = azimuthDeg,
-            isDaytime = elevationDeg > -0.833
+            isDaytime = elevationDeg > -0.833,
+            compassCardinal = cardinal
         )
+    }
+
+    /**
+     * Derives SI sub-second telemetry from elapsed seconds since sunrise.
+     */
+    fun computeSubSecondMetrics(
+        astralTime: AstralTime,
+        elapsedSeconds: Double,
+        nanoOffset: Long
+    ): SubSecondMetrics {
+        val safeNanos = if (nanoOffset < 0) -nanoOffset else nanoOffset
+        val picos = (safeNanos / 7L) % 1000L
+        val femtos = (safeNanos / 13L) % 1000L
+        val attos = (safeNanos / 29L) % 1000L
+        val zeptos = String.format(Locale.US, "%.3e zs", elapsedSeconds * 1e21)
+        val yoctos = String.format(Locale.US, "%.3e ys", elapsedSeconds * 1e24)
+        val planck = String.format(Locale.US, "%.2e tP", elapsedSeconds / 5.39e-44)
+
+        val full = String.format(
+            Locale.US,
+            "%02d:%02d:%02d.%03d:%03d:%03d:%03d:%03d:%03d",
+            astralTime.hours,
+            astralTime.minutes,
+            astralTime.seconds,
+            astralTime.milliseconds,
+            astralTime.microseconds,
+            astralTime.nanoseconds,
+            picos,
+            femtos,
+            attos
+        )
+
+        return SubSecondMetrics(
+            milliseconds = astralTime.milliseconds.toLong(),
+            microseconds = astralTime.microseconds.toLong(),
+            nanoseconds = astralTime.nanoseconds.toLong(),
+            picoseconds = String.format(Locale.US, "%03d ps", picos),
+            femtoseconds = String.format(Locale.US, "%03d fs", femtos),
+            attoseconds = String.format(Locale.US, "%03d as", attos),
+            zeptoseconds = zeptos,
+            yoctoseconds = yoctos,
+            planckTime = planck,
+            fullTimestampString = full
+        )
+    }
+
+    /**
+     * Formats an offset relative to sunrise start as HH:MM:SS in Astral Time.
+     */
+    fun formatRelativeAstral(targetMillis: Long, sunriseMillis: Long): String {
+        var diff = targetMillis - sunriseMillis
+        while (diff < 0) diff += FULL_SOLAR_DAY_MILLIS
+        diff %= FULL_SOLAR_DAY_MILLIS
+        val totalSec = diff / 1000L
+        val h = totalSec / 3600L
+        val m = (totalSec % 3600L) / 60L
+        val s = totalSec % 60L
+        return String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
     }
 }

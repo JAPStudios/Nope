@@ -1,60 +1,69 @@
 package com.example
 
-import com.example.data.*
-import org.junit.Assert.*
+import com.example.data.AstralCalculator
+import com.example.data.LocationPresets
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.TimeZone
 
 class ExampleUnitTest {
-    @Test
-    fun testAstralSolarMilestonesBeachFalls() {
-        val nyTz = TimeZone.getTimeZone("America/New_York")
-        val timestamp = 1682416800000L
 
-        val milestones = AstralCalculator.computeMilestones(
-            latitude = LocationPresets.BEACH_FALLS.latitude,
-            longitude = LocationPresets.BEACH_FALLS.longitude,
+    @Test
+    fun testSolarMilestonesChronologicalOrder() {
+        val gmt = TimeZone.getTimeZone("Europe/London")
+        // Spring equinox reference instant (March 20, 2026 12:00 UTC)
+        val timestamp = 1774008000000L
+
+        val m = AstralCalculator.computeMilestones(
+            latitude = LocationPresets.GREENWICH.latitude,
+            longitude = LocationPresets.GREENWICH.longitude,
             timestampMillis = timestamp,
-            timeZone = nyTz
+            timeZone = gmt
         )
 
-        assertTrue("Sunrise must occur before solar noon", milestones.sunriseStartMillis < milestones.solarNoonMillis)
-        assertTrue("Solar noon must occur before sunset", milestones.solarNoonMillis < milestones.sunsetEndMillis)
-        assertTrue("Sunset must occur before night starts", milestones.sunsetEndMillis < milestones.nightStartMillis)
+        assertTrue("Sunrise start must precede sunrise end", m.sunriseStartMillis < m.sunriseEndMillis)
+        assertTrue("Sunrise end must precede morning golden hour end", m.sunriseEndMillis < m.morningGoldenHourEnd)
+        assertTrue("Morning golden hour must precede solar noon", m.morningGoldenHourEnd < m.solarNoonMillis)
+        assertTrue("Solar noon must precede evening golden hour start", m.solarNoonMillis < m.eveningGoldenHourStart)
+        assertTrue("Evening golden hour must precede sunset start", m.eveningGoldenHourStart < m.sunsetStartMillis)
+        assertTrue("Sunset start must precede sunset end", m.sunsetStartMillis < m.sunsetEndMillis)
+        assertTrue("Sunset end must precede astronomical night", m.sunsetEndMillis < m.nightStartMillis)
     }
 
     @Test
-    fun testAstralTimeZeroAtSunrise() {
-        val nyTz = TimeZone.getTimeZone("America/New_York")
-        val timestamp = 1682416800000L
+    fun testAstralTimeResetsToZeroAtSunrise() {
+        val gmt = TimeZone.getTimeZone("Europe/London")
+        val timestamp = 1774008000000L
 
         val milestones = AstralCalculator.computeMilestones(
-            latitude = LocationPresets.DEVICE_HORIZON.latitude,
-            longitude = LocationPresets.DEVICE_HORIZON.longitude,
+            latitude = LocationPresets.GREENWICH.latitude,
+            longitude = LocationPresets.GREENWICH.longitude,
             timestampMillis = timestamp,
-            timeZone = nyTz
+            timeZone = gmt
         )
 
-        // At exact sunrise start, Astral Time must be 00:00:00
         val astralAtRise = AstralCalculator.computeAstralTime(
             currentTimeMillis = milestones.sunriseStartMillis,
             nanoOffset = 0L,
-            milestones = milestones
+            milestones = milestones,
+            timeZone = gmt
         )
 
-        assertEquals("Hour at sunrise must be 0", 0, astralAtRise.hours)
-        assertEquals("Minute at sunrise must be 0", 0, astralAtRise.minutes)
-        assertEquals("Second at sunrise must be 0", 0, astralAtRise.seconds)
+        assertEquals(0, astralAtRise.hours)
+        assertEquals(0, astralAtRise.minutes)
+        assertEquals(0, astralAtRise.seconds)
+        assertEquals("Sunrise Starts", astralAtRise.currentPhaseName)
     }
 
     @Test
-    fun testAstralCalendarEarthAgeAndMonths() {
-        val timestamp = 1682416800000L // 2023
-        val astralDate = AstralCalendarEngine.calculateAstralDate(timestamp, isSouthernHemisphere = false)
+    fun testCoordinateFormattingRespectsHemispheres() {
+        val southEast = LocationPresets.SYDNEY.formattedCoordinates()
+        assertTrue(southEast.contains("S"))
+        assertTrue(southEast.contains("E"))
 
-        assertTrue("Earth age must be ~4.54 billion years", astralDate.earthAgeYears > 4.5e9)
-        assertEquals("There are 12 months in the sequence", 12, AstralCalendarEngine.ASTRAL_MONTHS_12.size)
-        assertEquals("First month is April", "April", AstralCalendarEngine.ASTRAL_MONTHS_12[0].name)
-        assertEquals("Last month is January", "January", AstralCalendarEngine.ASTRAL_MONTHS_12[11].name)
+        val northWest = LocationPresets.NEW_YORK.formattedCoordinates()
+        assertTrue(northWest.contains("N"))
+        assertTrue(northWest.contains("W"))
     }
 }

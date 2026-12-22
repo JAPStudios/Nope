@@ -1,3 +1,15 @@
 <resources>
     <string name="app_name">AstralSync</string>
+    <string name="app_subtitle">Astronomical Chronometer</string>
+    <string name="action_sync_gps">Sync GPS horizon</string>
+    <string name="action_open_archives">Open AstralSync Archives</string>
+    <string name="action_select_horizon">Select horizon coordinates</string>
+    <string name="horizon_title">Horizon Coordinates</string>
+    <string name="archives_title">AstralSync Archives</string>
+    <string name="archives_subtitle">Google OAuth read-only access to the linked specification document, Drive folder, and Photos Picker.</string>
+    <string name="oauth_connect">Connect Google Account</string>
+    <string name="oauth_disconnect">Disconnect</string>
+    <string name="oauth_refresh">Refresh Archive</string>
+    <string name="photos_picker_launch">Select Clock Designs</string>
+    <string name="photos_picker_fetch">Load Selected Photos</string>
 </resources>

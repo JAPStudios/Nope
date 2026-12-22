@@ -1,608 +1,634 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.NightsStay
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.data.*
-import com.example.ui.AstralUiState
-import com.example.ui.theme.*
+import com.example.R
+import com.example.data.AstralCalculator
+import com.example.data.LocationCoordinate
+import com.example.data.LocationPresets
+import com.example.ui.ChronometerUiState
+import com.example.ui.components.AstralSolarDial
+import com.example.ui.theme.AuroraGreen
+import com.example.ui.theme.CelestialCyan
+import com.example.ui.theme.CosmicBackground
+import com.example.ui.theme.CosmicBorder
+import com.example.ui.theme.CosmicSurface
+import com.example.ui.theme.CosmicSurfaceVariant
+import com.example.ui.theme.NebulaRose
+import com.example.ui.theme.SolarAmber
+import com.example.ui.theme.SolarGold
+import com.example.ui.theme.SolarGoldLight
+import com.example.ui.theme.SolarHorizon
+import com.example.ui.theme.StarlightIndigo
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
-import java.util.*
-import kotlin.math.abs
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 @Composable
 fun ClockScreen(
-    state: AstralUiState,
-    onSelectLocation: (LocationCoordinate) -> Unit,
+    state: ChronometerUiState,
+    onOpenHorizonDialog: () -> Unit,
+    onDismissHorizonDialog: () -> Unit,
+    onSelectCoordinate: (LocationCoordinate) -> Unit,
+    onApplyCustomCoordinates: (Double, Double, String) -> Unit,
     onRequestGps: () -> Unit,
-    onToggleQuantum: () -> Unit,
+    onTogglePrecision: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showLocationDialog by remember { mutableStateOf(false) }
+    val timeZone = remember(state.currentCoordinate.timeZoneId) {
+        TimeZone.getTimeZone(state.currentCoordinate.timeZoneId)
+    }
+    val civilTimeFmt = remember(state.currentCoordinate.timeZoneId) {
+        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).apply { this.timeZone = timeZone }
+    }
+    val civilShortFmt = remember(state.currentCoordinate.timeZoneId) {
+        SimpleDateFormat("HH:mm", Locale.getDefault()).apply { this.timeZone = timeZone }
+    }
 
-    val localTimeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
-    localTimeFmt.timeZone = TimeZone.getTimeZone(state.currentCoordinate.timeZoneId)
-    val localTimeStr = localTimeFmt.format(Date(state.currentMillis))
+    val civilNow = civilTimeFmt.format(Date(state.currentMillis))
+    val sunriseCivil = civilShortFmt.format(Date(state.milestones.sunriseStartMillis))
+    val sunsetCivil = civilShortFmt.format(Date(state.milestones.sunsetEndMillis))
 
-    val sunriseTimeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-    sunriseTimeFmt.timeZone = TimeZone.getTimeZone(state.currentCoordinate.timeZoneId)
-    val sunriseStr = sunriseTimeFmt.format(Date(state.milestones.sunriseStartMillis))
-    val sunsetStr = sunriseTimeFmt.format(Date(state.milestones.sunsetEndMillis))
-
-    LazyColumn(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
+            .drawBehind {
+                // Subtle observatory horizon radiance behind the central solar dial
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            (if (state.solarPosition.isDaytime) SolarGold else StarlightIndigo)
+                                .copy(alpha = 0.11f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.5f, size.height * 0.24f),
+                        radius = size.minDimension * 0.72f
+                    ),
+                    radius = size.minDimension * 0.72f,
+                    center = Offset(size.width * 0.5f, size.height * 0.24f)
+                )
+            },
+        contentAlignment = Alignment.TopCenter
     ) {
-        // Location & Astronomical Coordinates Banner
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = CosmicSurface),
-                shape = RoundedCornerShape(18.dp),
-                border = CardDefaults.outlinedCardBorder().copy(brush = Brush.linearGradient(listOf(CosmicBorder, SolarGold.copy(alpha = 0.3f)))),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showLocationDialog = true }
-                    .testTag("location_selector_card")
-            ) {
-                Row(
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 600.dp)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(top = 6.dp, bottom = 32.dp)
+        ) {
+            // Active Horizon Coordinate Pill
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CosmicSurface.copy(alpha = 0.92f)),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (state.currentCoordinate.isDeviceGps) AuroraGreen.copy(alpha = 0.4f) else CosmicBorder
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .clickable(onClick = onOpenHorizonDialog)
+                        .testTag("location_selector_card")
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(if (state.isGpsActive) AuroraGreen.copy(alpha = 0.2f) else SolarGold.copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (state.isGpsActive) Icons.Default.GpsFixed else Icons.Default.LocationOn,
-                                contentDescription = "Location",
-                                tint = if (state.isGpsActive) AuroraGreen else SolarGold,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = state.currentCoordinate.name,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = "${state.currentCoordinate.region} • ${String.format("%.4f°N, %.4f°W", state.currentCoordinate.latitude, abs(state.currentCoordinate.longitude))}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary
-                            )
-                        }
-                    }
-                    TextButton(
-                        onClick = { showLocationDialog = true },
-                        modifier = Modifier.testTag("change_location_button")
-                    ) {
-                        Text("Change", color = SolarGoldLight)
-                    }
-                }
-            }
-        }
-
-        // Hero 00:00 Astronomical Clock
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = CosmicSurface),
-                shape = RoundedCornerShape(24.dp),
-                border = CardDefaults.outlinedCardBorder().copy(brush = Brush.verticalGradient(listOf(SolarGold.copy(alpha = 0.5f), CosmicBorder))),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("hero_astral_clock")
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    // Badge: 00:00 Sunrise System
-                    Surface(
-                        color = SolarGold.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(20.dp),
-                        border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.35f))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(SolarGold))
-                            Text(
-                                text = "TRUE ASTRONOMICAL TIME",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
-                                color = SolarGoldLight
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Big Astral Time Display
-                    Text(
-                        text = String.format(
-                            "%02d:%02d:%02d",
-                            state.astralTime.hours,
-                            state.astralTime.minutes,
-                            state.astralTime.seconds
-                        ),
-                        style = MaterialTheme.typography.displayLarge.copy(
-                            fontSize = 58.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 2.sp
-                        ),
-                        color = TextPrimary
-                    )
-
-                    // Milliseconds & Microseconds
-                    Text(
-                        text = String.format(
-                            ".%03d ms  %03d µs",
-                            state.astralTime.milliseconds,
-                            state.astralTime.microseconds
-                        ),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = CelestialCyan
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // American Local Equation Banner
-                    Surface(
-                        color = CosmicSurfaceVariant,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, SolarGold.copy(alpha = 0.3f))
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "EQUATION: C = Sunrise ' - ( H + M + S + Ms ) = 00:00",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = SolarGoldLight
-                            )
-                        }
-                    }
-
-                    if (state.fullQuantumChronometerString.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Surface(
-                            color = CosmicSurfaceVariant.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = state.fullQuantumChronometerString,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.sp
-                                ),
-                                color = CelestialCyan,
-                                maxLines = 1,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Gregorian Comparison Pill
-                    Surface(
-                        color = CosmicSurfaceVariant,
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Default.Schedule, contentDescription = "Standard Time", tint = TextSecondary, modifier = Modifier.size(16.dp))
-                            Text(
-                                text = "Standard Local: $localTimeStr (${state.currentCoordinate.timeZoneId})",
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                color = TextSecondary
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Solar Progress Bar (00:00 Sunrise to 24:00 next Sunrise)
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Sunrise 00:00 ($sunriseStr)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SolarHorizon
-                            )
-                            Text(
-                                text = "Sunset ($sunsetStr)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SolarGold
-                            )
-                            Text(
-                                text = "24:00 Next Rise",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = { state.astralTime.progressPercentOfDay },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp)),
-                            color = SolarGold,
-                            trackColor = CosmicSurfaceVariant
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Active Milestone & Countdown
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.WbSunny, contentDescription = null, tint = SolarGold, modifier = Modifier.size(18.dp))
-                            Text(
-                                text = state.astralTime.currentMilestone,
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                color = SolarGoldLight
-                            )
-                        }
-                        Text(
-                            text = "Next: ${state.astralTime.nextMilestone} in ${state.astralTime.timeUntilNextMilestone}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                    }
-                }
-            }
-        }
-
-        // Sub-Microsecond Deep Quantum Chronometry Card
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = CosmicSurface),
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, CosmicBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("quantum_chronometry_card")
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Default.AllInclusive, contentDescription = null, tint = CelestialCyan, modifier = Modifier.size(20.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (state.currentCoordinate.isDeviceGps) {
+                                            AuroraGreen.copy(alpha = 0.16f)
+                                        } else {
+                                            SolarGold.copy(alpha = 0.14f)
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (state.currentCoordinate.isDeviceGps) {
+                                        Icons.Default.GpsFixed
+                                    } else {
+                                        Icons.Default.LocationOn
+                                    },
+                                    contentDescription = stringResource(R.string.action_select_horizon),
+                                    tint = if (state.currentCoordinate.isDeviceGps) AuroraGreen else SolarGold,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                             Column {
                                 Text(
-                                    text = "Deep Quantum Units & Physical Limits",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = TextPrimary
+                                    text = state.currentCoordinate.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "Sub-atomic chronometry down to Planck time",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary
+                                    text = "${state.currentCoordinate.formattedCoordinates()} · ${state.currentCoordinate.region}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                        IconButton(onClick = onToggleQuantum) {
-                            Icon(
-                                imageVector = if (state.isHighPrecisionQuantum) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                contentDescription = "Toggle Quantum Details",
-                                tint = CelestialCyan
-                            )
-                        }
-                    }
-
-                    // Active Biological Trigger Banner
-                    state.quantumChronometry.activeBiologicalTrigger?.let { trigger ->
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Surface(
-                            color = AuroraGreen.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, AuroraGreen.copy(alpha = 0.4f)),
-                            modifier = Modifier.fillMaxWidth()
+                        TextButton(
+                            onClick = onOpenHorizonDialog,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("change_location_button")
                         ) {
-                            Text(
-                                text = "REAL-TIME TRIGGER: $trigger",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = AuroraGreen,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-
-                    if (state.isHighPrecisionQuantum) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            QuantumUnitRow("Millisecond (10⁻³ s)", "${state.quantumChronometry.milliseconds} ms", "1/1,000s (Camera flash = 1ms)")
-                            QuantumUnitRow("Microsecond (10⁻⁶ s)", "${state.quantumChronometry.microseconds} µs", "Eye blink ~350,000 µs | Snap ~150,000 µs")
-                            QuantumUnitRow("Nanosecond (10⁻⁹ s)", "${state.quantumChronometry.nanoseconds} ns", "Distance light travels ~30 cm in 1 ns")
-                            QuantumUnitRow("Picosecond (10⁻¹² s)", "${state.quantumChronometry.picoseconds} ps", "1 ps is to 1s as 1s is to 31,689 years")
-                            QuantumUnitRow("Femtosecond (10⁻¹⁵ s)", "${state.quantumChronometry.femtoseconds} fs", "Chemical bond vibration timescale")
-                            QuantumUnitRow("Attosecond (10⁻¹⁸ s)", "${state.quantumChronometry.attoseconds} as", "Electron transit around atom")
-                            QuantumUnitRow("Zeptosecond (10⁻²¹ s)", state.quantumChronometry.zeptoseconds, "Fastest measured event in nuclear physics")
-                            QuantumUnitRow("Yoctosecond (10⁻²⁴ s)", state.quantumChronometry.yoctoseconds, "Smallest official SI prefix (Latin octo / 8)")
-                            QuantumUnitRow("Planck Time (5.39×10⁻⁴⁴ s)", state.quantumChronometry.planckTimes, "Shortest theoretical interval in quantum physics")
+                            Text("Horizon", color = SolarGoldLight, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
             }
-        }
 
-        // Solar Milestones Grid
-        item {
-            Text(
-                text = "Astronomical Solar Milestones (Exact Horizon)",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = TextPrimary
-            )
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val tz = TimeZone.getTimeZone(state.currentCoordinate.timeZoneId)
-                val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).apply { timeZone = tz }
-
-                MilestoneCard(
-                    title = "1. Sunrise Starts (00:00:00 Astral)",
-                    desc = "Top edge of sun appears on horizon (Zenith 90.833°)",
-                    standardTime = timeFmt.format(Date(state.milestones.sunriseStartMillis)),
-                    astralTime = "00:00:00",
-                    accentColor = SolarGold
-                )
-                MilestoneCard(
-                    title = "2. Sunrise Ends (Full Disk)",
-                    desc = "Bottom edge of sun touches horizon, full disk visible",
-                    standardTime = timeFmt.format(Date(state.milestones.sunriseEndMillis)),
-                    astralTime = computeRelativeAstral(state.milestones.sunriseEndMillis, state.milestones.sunriseStartMillis),
-                    accentColor = SolarGoldLight
-                )
-                MilestoneCard(
-                    title = "3. Morning Golden Hour Ends",
-                    desc = "Sun reaches 6° elevation; optimal soft light photography",
-                    standardTime = timeFmt.format(Date(state.milestones.goldenHourMorningEnd)),
-                    astralTime = computeRelativeAstral(state.milestones.goldenHourMorningEnd, state.milestones.sunriseStartMillis),
-                    accentColor = SolarAmber
-                )
-                MilestoneCard(
-                    title = "4. Solar Noon (Highest Position)",
-                    desc = "Sun at maximum altitude / zenith across local meridian",
-                    standardTime = timeFmt.format(Date(state.milestones.solarNoonMillis)),
-                    astralTime = computeRelativeAstral(state.milestones.solarNoonMillis, state.milestones.sunriseStartMillis),
-                    accentColor = SolarGold
-                )
-                MilestoneCard(
-                    title = "5. Evening Golden Hour Starts",
-                    desc = "Sun descends through 6° elevation, warm golden lighting",
-                    standardTime = timeFmt.format(Date(state.milestones.goldenHourEveningStart)),
-                    astralTime = computeRelativeAstral(state.milestones.goldenHourEveningStart, state.milestones.sunriseStartMillis),
-                    accentColor = SolarAmber
-                )
-                MilestoneCard(
-                    title = "6. Sunset Starts (Horizon Touch)",
-                    desc = "Bottom edge of sun touches western horizon",
-                    standardTime = timeFmt.format(Date(state.milestones.sunsetStartMillis)),
-                    astralTime = computeRelativeAstral(state.milestones.sunsetStartMillis, state.milestones.sunriseStartMillis),
-                    accentColor = SolarHorizon
-                )
-                MilestoneCard(
-                    title = "7. Sunset Ends (Disappeared)",
-                    desc = "Top edge disappears below horizon, dusk begins",
-                    standardTime = timeFmt.format(Date(state.milestones.sunsetEndMillis)),
-                    astralTime = computeRelativeAstral(state.milestones.sunsetEndMillis, state.milestones.sunriseStartMillis),
-                    accentColor = SolarHorizon
-                )
-                MilestoneCard(
-                    title = "8. Night Starts (Astronomical Twilight)",
-                    desc = "Sun 18° below horizon; dark enough for astronomical telescope observations",
-                    standardTime = timeFmt.format(Date(state.milestones.nightStartMillis)),
-                    astralTime = computeRelativeAstral(state.milestones.nightStartMillis, state.milestones.sunriseStartMillis),
-                    accentColor = CelestialCyan
-                )
-            }
-        }
-    }
-
-    // Location Selection Dialog
-    if (showLocationDialog) {
-        AlertDialog(
-            onDismissRequest = { showLocationDialog = false },
-            title = {
-                Text(
-                    text = "Select Astronomical Horizon",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Optional brief location notice
+            state.locationNotice?.let { notice ->
+                item {
                     Text(
-                        text = "Time in AstralSync is locally anchored to when the sun begins to shine over your horizon line. Choose coordinates or auto-detect with device GPS:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        text = notice,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AuroraGreen,
+                        modifier = Modifier.padding(horizontal = 6.dp)
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                }
+            }
 
-                    Button(
-                        onClick = {
-                            showLocationDialog = false
-                            onRequestGps()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = AuroraGreen),
+            // Hero Astronomical Dial & Live Phase Summary
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CosmicSurface.copy(alpha = 0.94f)),
+                    shape = RoundedCornerShape(28.dp),
+                    border = CardDefaults.outlinedCardBorder().copy(
+                        brush = Brush.verticalGradient(
+                            listOf(SolarGold.copy(alpha = 0.45f), CosmicBorder.copy(alpha = 0.6f))
+                        )
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("hero_astral_clock")
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("use_my_gps_button")
+                            .padding(horizontal = 18.dp, vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Auto-Detect via Device GPS")
-                    }
+                        AstralSolarDial(
+                            astralTime = state.astralTime,
+                            solarPosition = state.solarPosition,
+                            milestones = state.milestones
+                        )
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = CosmicBorder)
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                    LocationPresets.ALL_PRESETS.forEach { preset ->
-                        val isSelected = state.currentCoordinate.name == preset.name
+                        Text(
+                            text = state.astralTime.currentPhaseDetail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Civil Reference & Next Phase Countdown Strip
                         Surface(
-                            color = if (isSelected) SolarGold.copy(alpha = 0.15f) else CosmicSurfaceVariant,
-                            shape = RoundedCornerShape(10.dp),
-                            border = if (isSelected) BorderStroke(1.dp, SolarGold) else null,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onSelectLocation(preset)
-                                    showLocationDialog = false
-                                }
-                                .testTag("preset_${preset.name.replace(" ", "_")}")
+                            color = CosmicSurfaceVariant.copy(alpha = 0.72f),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, CosmicBorder.copy(alpha = 0.7f)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Schedule,
+                                        contentDescription = null,
+                                        tint = TextSecondary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "CIVIL REFERENCE",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                            color = TextMuted
+                                        )
+                                        Text(
+                                            text = civilNow,
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = TextPrimary
+                                        )
+                                    }
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = "NEXT: ${state.astralTime.nextPhaseName.uppercase(Locale.US)}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                        color = SolarGoldLight
+                                    )
+                                    Text(
+                                        text = "in ${state.astralTime.timeUntilNextPhase}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = CelestialCyan
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Solar Day Progress Line
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "00:00 ($sunriseCivil)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SolarHorizon
+                                )
+                                Text(
+                                    text = "Sunset ($sunsetCivil)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SolarGold
+                                )
+                                Text(
+                                    text = "24:00 Rise",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            LinearProgressIndicator(
+                                progress = { state.astralTime.progressPercentOfDay },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                                color = if (state.solarPosition.isDaytime) SolarGold else CelestialCyan,
+                                trackColor = CosmicSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Collapsible SI Sub-Second Instrumentation Drawer
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = CosmicSurface),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, CosmicBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("precision_drawer_card")
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .clickable(onClick = onTogglePrecision)
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .testTag("toggle_precision_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Speed,
+                                    contentDescription = null,
+                                    tint = CelestialCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Column {
-                                    Text(preset.name, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
-                                    Text("${preset.region} (${preset.latitude}°, ${preset.longitude}°)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                    Text(
+                                        text = "Sub-Second SI Precision",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = TextPrimary
+                                    )
+                                    Text(
+                                        text = if (state.isPrecisionExpanded) {
+                                            AstralCalculator.SIDEREAL_ROTATION_LABEL
+                                        } else {
+                                            state.subSecondMetrics.fullTimestampString
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CelestialCyan,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                                if (isSelected) {
-                                    Icon(Icons.Default.Check, contentDescription = "Selected", tint = SolarGold, modifier = Modifier.size(20.dp))
-                                }
+                            }
+                            Icon(
+                                imageVector = if (state.isPrecisionExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (state.isPrecisionExpanded) "Collapse precision panel" else "Expand precision panel",
+                                tint = TextSecondary
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = state.isPrecisionExpanded,
+                            enter = expandVertically(),
+                            exit = shrinkVertically()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                HorizontalDivider(color = CosmicBorder.copy(alpha = 0.7f))
+                                Spacer(modifier = Modifier.height(2.dp))
+                                PrecisionRow("Millisecond (10⁻³ s)", String.format(Locale.US, "%03d ms", state.subSecondMetrics.milliseconds))
+                                PrecisionRow("Microsecond (10⁻⁶ s)", String.format(Locale.US, "%03d µs", state.subSecondMetrics.microseconds))
+                                PrecisionRow("Nanosecond (10⁻⁹ s)", String.format(Locale.US, "%03d ns", state.subSecondMetrics.nanoseconds))
+                                PrecisionRow("Picosecond (10⁻¹² s)", state.subSecondMetrics.picoseconds)
+                                PrecisionRow("Femtosecond (10⁻¹⁵ s)", state.subSecondMetrics.femtoseconds)
+                                PrecisionRow("Attosecond (10⁻¹⁸ s)", state.subSecondMetrics.attoseconds)
+                                PrecisionRow("Zeptosecond (10⁻²¹ s)", state.subSecondMetrics.zeptoseconds)
+                                PrecisionRow("Yoctosecond (10⁻²⁴ s)", state.subSecondMetrics.yoctoseconds)
+                                PrecisionRow("Planck Time (5.39×10⁻⁴⁴ s)", state.subSecondMetrics.planckTime)
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showLocationDialog = false }) {
-                    Text("Close", color = SolarGoldLight)
+            }
+
+            // Astronomical Solar Milestones Timeline Header
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, start = 2.dp, end = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Solar Horizon Milestones",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "ASTRAL · CIVIL",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
                 }
-            },
-            containerColor = CosmicSurface
+            }
+
+            // 8 Exact Astronomical Solar Milestones
+            item {
+                val m = state.milestones
+                val sunrise = m.sunriseStartMillis
+                val items = listOf(
+                    MilestoneSpec(0, "Sunrise Starts", "Top edge of sun meets horizon", m.sunriseStartMillis, "00:00:00", SolarGold, Icons.Default.WbTwilight),
+                    MilestoneSpec(1, "Sunrise Ends", "Bottom edge leaves horizon", m.sunriseEndMillis, AstralCalculator.formatRelativeAstral(m.sunriseEndMillis, sunrise), SolarGoldLight, Icons.Default.WbSunny),
+                    MilestoneSpec(2, "Golden Hour Ends", "Morning soft light concludes (6°)", m.morningGoldenHourEnd, AstralCalculator.formatRelativeAstral(m.morningGoldenHourEnd, sunrise), SolarAmber, Icons.Default.WbSunny),
+                    MilestoneSpec(3, "Solar Noon", "Highest celestial zenith position", m.solarNoonMillis, AstralCalculator.formatRelativeAstral(m.solarNoonMillis, sunrise), SolarGold, Icons.Default.WbSunny),
+                    MilestoneSpec(4, "Golden Hour Starts", "Soft light, best for photography", m.eveningGoldenHourStart, AstralCalculator.formatRelativeAstral(m.eveningGoldenHourStart, sunrise), SolarAmber, Icons.Default.WbTwilight),
+                    MilestoneSpec(5, "Sunset Starts", "Bottom edge touches horizon", m.sunsetStartMillis, AstralCalculator.formatRelativeAstral(m.sunsetStartMillis, sunrise), SolarHorizon, Icons.Default.WbTwilight),
+                    MilestoneSpec(6, "Sunset Ends", "Sun disappears below horizon", m.sunsetEndMillis, AstralCalculator.formatRelativeAstral(m.sunsetEndMillis, sunrise), SolarHorizon, Icons.Default.NightsStay),
+                    MilestoneSpec(7, "Night Starts", "Dark enough for astronomy (−18°)", m.nightStartMillis, AstralCalculator.formatRelativeAstral(m.nightStartMillis, sunrise), CelestialCyan, Icons.Default.NightsStay)
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items.forEach { spec ->
+                        MilestoneRow(
+                            spec = spec,
+                            civilTime = civilTimeFmt.format(Date(spec.epochMillis)),
+                            isActive = state.astralTime.activeMilestoneIndex == spec.index
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (state.isHorizonDialogOpen) {
+        HorizonCoordinatesDialog(
+            currentCoordinate = state.currentCoordinate,
+            onDismiss = onDismissHorizonDialog,
+            onRequestGps = onRequestGps,
+            onSelectPreset = onSelectCoordinate,
+            onApplyCustom = onApplyCustomCoordinates
         )
     }
 }
 
+private data class MilestoneSpec(
+    val index: Int,
+    val title: String,
+    val detail: String,
+    val epochMillis: Long,
+    val astralTime: String,
+    val accent: Color,
+    val icon: ImageVector
+)
+
 @Composable
-fun QuantumUnitRow(unitName: String, value: String, description: String) {
+private fun PrecisionRow(label: String, value: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(CosmicSurfaceVariant.copy(alpha = 0.6f))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .background(CosmicSurfaceVariant.copy(alpha = 0.55f))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = unitName, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
-            Text(text = description, style = MaterialTheme.typography.labelSmall, color = TextMuted)
-        }
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
-            color = CelestialCyan
-        )
+        Text(text = label, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        Text(text = value, style = MaterialTheme.typography.labelMedium, color = CelestialCyan)
     }
 }
 
 @Composable
-fun MilestoneCard(
-    title: String,
-    desc: String,
-    standardTime: String,
-    astralTime: String,
-    accentColor: Color
+private fun MilestoneRow(
+    spec: MilestoneSpec,
+    civilTime: String,
+    isActive: Boolean
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = CosmicSurface),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, CosmicBorder),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isActive) CosmicSurfaceVariant else CosmicSurface
+        ),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(
+            width = if (isActive) 1.5.dp else 1.dp,
+            color = if (isActive) spec.accent.copy(alpha = 0.8f) else CosmicBorder
+        ),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
                 Box(
                     modifier = Modifier
-                        .size(10.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
-                        .background(accentColor)
-                )
+                        .background(spec.accent.copy(alpha = if (isActive) 0.24f else 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = spec.icon,
+                        contentDescription = null,
+                        tint = spec.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
                 Column {
-                    Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
-                    Text(desc, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = spec.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (isActive) TextPrimary else TextPrimary.copy(alpha = 0.92f)
+                        )
+                        if (isActive) {
+                            Surface(
+                                color = spec.accent.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "NOW",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold),
+                                    color = spec.accent,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = spec.detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = astralTime,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace),
-                    color = accentColor
+                    text = spec.astralTime,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = spec.accent
                 )
                 Text(
-                    text = "Local: $standardTime",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    text = civilTime,
+                    style = MaterialTheme.typography.labelSmall,
                     color = TextMuted
                 )
             }
@@ -610,14 +636,173 @@ fun MilestoneCard(
     }
 }
 
-private fun computeRelativeAstral(targetMillis: Long, sunriseMillis: Long): String {
-    var diff = targetMillis - sunriseMillis
-    val dayMillis = 24L * 3600L * 1000L
-    while (diff < 0) diff += dayMillis
-    diff %= dayMillis
-    val totalSec = diff / 1000
-    val h = totalSec / 3600
-    val m = (totalSec % 3600) / 60
-    val s = totalSec % 60
-    return String.format("%02d:%02d:%02d", h, m, s)
+@Composable
+private fun HorizonCoordinatesDialog(
+    currentCoordinate: LocationCoordinate,
+    onDismiss: () -> Unit,
+    onRequestGps: () -> Unit,
+    onSelectPreset: (LocationCoordinate) -> Unit,
+    onApplyCustom: (Double, Double, String) -> Unit
+) {
+    var labelText by remember { mutableStateOf("") }
+    var latText by remember { mutableStateOf(String.format(Locale.US, "%.4f", currentCoordinate.latitude)) }
+    var lonText by remember { mutableStateOf(String.format(Locale.US, "%.4f", currentCoordinate.longitude)) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CosmicSurface,
+        title = {
+            Text(
+                text = stringResource(R.string.horizon_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = TextPrimary
+            )
+        },
+        text = {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    Button(
+                        onClick = onRequestGps,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AuroraGreen,
+                            contentColor = CosmicBackground
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("use_my_gps_button")
+                    ) {
+                        Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Sync Live Device GPS", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+
+                item {
+                    HorizontalDivider(color = CosmicBorder)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Manual Coordinates",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = SolarGoldLight
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = labelText,
+                        onValueChange = { labelText = it },
+                        label = { Text("Horizon Label (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = latText,
+                            onValueChange = { latText = it; validationError = null },
+                            label = { Text("Latitude") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("custom_lat_input")
+                        )
+                        OutlinedTextField(
+                            value = lonText,
+                            onValueChange = { lonText = it; validationError = null },
+                            label = { Text("Longitude") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("custom_lon_input")
+                        )
+                    }
+                    validationError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NebulaRose,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Button(
+                        onClick = {
+                            val lat = latText.toDoubleOrNull()
+                            val lon = lonText.toDoubleOrNull()
+                            if (lat == null || lat !in -89.9..89.9 || lon == null || lon !in -180.0..180.0) {
+                                validationError = "Enter latitude between −89.9 and 89.9, longitude between −180 and 180."
+                            } else {
+                                onApplyCustom(lat, lon, labelText.trim())
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SolarGold,
+                            contentColor = CosmicBackground
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("apply_custom_coords_button")
+                    ) {
+                        Text("Apply Coordinates", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+
+                item {
+                    HorizontalDivider(color = CosmicBorder)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Reference Observatories",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextSecondary
+                    )
+                }
+
+                items(LocationPresets.ALL_PRESETS.size) { idx ->
+                    val preset = LocationPresets.ALL_PRESETS[idx]
+                    val isSelected = !currentCoordinate.isDeviceGps && currentCoordinate.name == preset.name
+                    Surface(
+                        color = if (isSelected) SolarGold.copy(alpha = 0.14f) else CosmicSurfaceVariant,
+                        shape = RoundedCornerShape(10.dp),
+                        border = if (isSelected) BorderStroke(1.dp, SolarGold) else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable { onSelectPreset(preset) }
+                            .testTag("preset_${preset.name.replace(" ", "_").lowercase(Locale.US)}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(preset.name, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = TextPrimary)
+                                Text(preset.formattedCoordinates(), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            }
+                            if (isSelected) {
+                                Icon(Icons.Default.Check, contentDescription = "Selected", tint = SolarGold, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Close", color = SolarGoldLight)
+            }
+        }
+    )
 }
